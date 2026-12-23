@@ -1,0 +1,35 @@
+name: 项目需求沟通
+description: 仅描述有权处理的小型软件需求；不接受敏感资料或直接付款
+title: "[需求沟通] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开Issue。请勿粘贴真实业务数据、截图、个人信息、公司文档、聊天记录、账号、API密钥或付款资料。
+        提交仅代表初步沟通，不构成接单、合同、工期或效果承诺。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 业务目标和当前重复工作
+      description: 只描述问题，不粘贴敏感资料。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 输入格式与验收标准
+      description: 使用字段名或合成示例；请说明怎样算交付完成。
+    validations:
+      required: true
+  - type: input
+    id: budget
+    attributes:
+      label: 预算范围和期望时间
+      description: 可留空，不要填写收款账户或私人联系方式。
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: 资料与合作边界
+      options:
+        - label: 我有权讨论该需求，未在此公开敏感资料，理解需另行确认合作范围与验收。
+          required: true

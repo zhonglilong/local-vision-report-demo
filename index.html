@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>直播报告 · 试单流程样例</title>
+<style>
+body{margin:0;background:#f3f5f7;color:#1d2939;font:16px/1.6 system-ui,'Microsoft YaHei',sans-serif}main{max-width:920px;margin:40px auto;padding:0 20px}h1{font-size:30px;margin:8px 0}h2{font-size:20px}section,form{background:white;border:1px solid #dbe0e7;border-radius:14px;padding:24px;margin:20px 0}.tag{color:#175cd3;font-weight:700}.warning{background:#fff4d6;border-left:4px solid #d99100;padding:14px}.muted{color:#667085}button{background:#175cd3;color:white;border:0;padding:12px 18px;border-radius:8px;font-size:16px;cursor:pointer}button:disabled{background:#98a2b3;cursor:wait}input[type=file]{display:block;margin:16px 0;max-width:100%}#previews{display:flex;gap:12px;flex-wrap:wrap}#previews img{max-height:140px;max-width:42%;border:1px solid #ddd}pre{white-space:pre-wrap;word-break:break-word;font-size:14px}label{display:block;margin:16px 0}#status{min-height:26px}li{margin:8px 0}footer{padding-bottom:30px}a{color:#175cd3}
+</style></head><body><main>
+<span class="tag">AI-assisted · 本地流程原型</span><h1>上传图片 → 结构化报告</h1>
+<p class="muted">开发用流程样例，不是生产服务；真实模型效果尚待获准联调。</p>
+<p id="mode" class="warning">正在读取模式；未确认前请勿提交。</p>
+<form id="form"><h2>1. 选择授权图片</h2><p>1–2 张 PNG/JPEG，每张不超过 4 MiB。不接收视频。请先移除人脸、昵称、联系方式及未公开经营信息。</p>
+<input id="files" type="file" accept="image/png,image/jpeg" multiple required><div id="previews"></div>
+<label id="consentWrap" hidden><input id="consent" type="checkbox"> 我有权使用所选图片，知悉真实模式会将去除元数据后的图片发送至配置的模型服务商，可能产生 API 费用。</label>
+<button id="submit" type="submit" disabled>生成流程样例</button><p id="status" role="status" aria-live="polite"></p></form>
+<section id="result" hidden><h2>2. 结果与局限</h2><p id="notice" class="warning"></p><p id="checks"></p><h3>摘要</h3><p id="summary"></p><h3>结构化内容</h3><pre id="report"></pre><button id="download" type="button">下载报告 JSON</button></section>
+<section><h2>试单边界</h2><ul><li>默认模式只校验图片并返回固定报告，绝不将模拟内容伪装成 AI 诊断。</li><li>真实模式需启动时显式开启并配置客户获准的模型；适配接口未做真实服务联调。</li><li>不保存上传文件、不提供持久历史、账号、多租户或上线部署；仅绑定本机地址。</li><li>静态图不能证明话术、互动频率、留存或因果；建议需人工复核和真实对照测试。</li></ul></section>
+<footer class="muted">无外部脚本、字体或统计服务。请勿把此开发用服务器直接发布到公网。</footer>
+<script>
+'use strict';
+const token = '__DEMO_TOKEN__';
+const $ = id => document.getElementById(id);
+let latest = null; let mode = null; let previewUrls = [];
+$('files').addEventListener('change', () => {
+  previewUrls.forEach(url => URL.revokeObjectURL(url)); previewUrls = []; $('previews').replaceChildren();
+  for (const file of Array.from($('files').files).slice(0, 2)) {
+    if (!['image/png', 'image/jpeg'].includes(file.type)) continue;
+    const img = document.createElement('img'); const url = URL.createObjectURL(file); previewUrls.push(url); img.src = url; img.alt = '本地预览'; $('previews').appendChild(img);
+  }
+  latest = null; $('result').hidden = true; $('status').textContent = '';
+});
+function fileData(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('图片读取失败')); r.readAsDataURL(file); }); }
+$('form').addEventListener('submit', async event => {
+  event.preventDefault(); $('submit').disabled = true; latest = null; $('result').hidden = true; $('status').textContent = '正在处理，请勿重复提交…';
+  try {
+    const files = Array.from($('files').files);
+    if (!mode || !files.length || files.length > 2) throw new Error('请选择1至2张图片。');
+    if (files.some(f => !['image/png', 'image/jpeg'].includes(f.type) || f.size > 4 * 1024 * 1024)) throw new Error('仅接受PNG/JPEG，每张限4MiB。');
+    if (mode === 'live' && !$('consent').checked) throw new Error('请先确认图片外发与API费用。');
+    const images = await Promise.all(files.map(fileData));
+    const response = await fetch('/api/analyze', {method:'POST',headers:{'Content-Type':'application/json','X-Demo-Token':token},body:JSON.stringify({images,confirmed_remote:mode === 'live' && $('consent').checked})});
+    const data = await response.json(); if (!response.ok) throw new Error(data.error || '处理失败。');
+    latest = data; $('notice').textContent = data.notice; $('summary').textContent = data.report.summary;
+    $('checks').textContent = '实际图片校验：' + data.image_checks.map((x, i) => '图片' + (i+1) + ' 原始 ' + x.original_size.join('×') + '，处理后 ' + x.submitted_size.join('×')).join('；');
+    $('report').textContent = JSON.stringify(data.report, null, 2); $('result').hidden = false; $('status').textContent = '完成。请先阅读模式说明和局限。';
+  } catch (e) { $('status').textContent = e.message || '本地请求失败。'; } finally { $('submit').disabled = false; }
+});
+$('download').addEventListener('click', () => {
+  if (!latest) return; const url = URL.createObjectURL(new Blob([JSON.stringify(latest, null, 2)], {type:'application/json'}));
+  const a = document.createElement('a'); a.href = url; a.download = latest.mode + '-report.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+fetch('/api/status').then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(data => {
+  mode = data.mode; $('consentWrap').hidden = mode !== 'live'; $('submit').disabled = false;
+  $('submit').textContent = mode === 'live' ? '调用真实模型（可能计费）' : '生成流程样例（无模型调用）';
+  $('mode').textContent = mode === 'live' ? '真实模式：图片将外发，最多3次确认提交。当前剩余 ' + data.remaining_calls + ' 次；报告需人工复核。' : '模拟模式：图片本地解码，报告内容固定，不调用外部API，不是图片AI分析结果。';
+}).catch(() => { $('mode').textContent = '本地服务不可用。请按README启动后打开显示的本机地址。'; });
+</script></main></body></html>
